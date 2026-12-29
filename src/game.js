@@ -9,7 +9,9 @@
   const victoryScreen = document.getElementById('victory-screen');
   const gameoverScreen = document.getElementById('gameover-screen');
 
+  const levelEl = document.getElementById('level-val');
   const scoreEl = document.getElementById('score-val');
+  const timerEl = document.getElementById('timer-val');
   const comboEl = document.getElementById('combo-val');
   const bestEl = document.getElementById('best-val');
   const heartsEl = document.getElementById('core-hearts').children;
@@ -329,7 +331,11 @@
   }
 
   function updateHUD() {
+    levelEl.textContent = String(level);
     scoreEl.textContent = score.toLocaleString();
+    const mins = Math.floor(elapsed / 60);
+    const secs = Math.floor(elapsed % 60);
+    timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     comboEl.textContent = `x${combo}`;
     bestEl.textContent = highScore.toLocaleString();
     for (let i = 0; i < 3; i++) {
@@ -429,6 +435,10 @@
     if (state !== 'PLAYING') return;
 
     elapsed += dt;
+    const mins = Math.floor(elapsed / 60);
+    const secs = Math.floor(elapsed % 60);
+    timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    levelEl.textContent = String(level);
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
     // Combo decay
