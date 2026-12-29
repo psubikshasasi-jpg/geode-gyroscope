@@ -58,6 +58,8 @@
   let precessionAngle = 0;
   let precessionTilt = 0;
   let platformBalance = 100; // 0..100%
+  let joltTimer = 7.0;
+  let overTiltTimer = 0;
 
   // Level 1 Tutorial State
   let level = 1; // 1 = Tutorial, 2+ = Arcade
@@ -222,6 +224,9 @@
     innerVelocity = 0;
     precessionAngle = 0;
     precessionTilt = 0;
+    platformBalance = 100;
+    joltTimer = 7.0;
+    overTiltTimer = 0;
     level = 1;
     tutorialStep = 0;
     tutorialCatches = 0;
@@ -447,6 +452,41 @@
     platformBalance = Math.max(0, Math.min(100, Math.round((1 - avgTilt / 0.55) * 100)));
     balanceBar.style.width = `${platformBalance}%`;
     balanceBar.classList.toggle('unstable', platformBalance < 45);
+
+    // Occasional External Seismic Jolts (disturb platform balance)
+    if (level >= 2) {
+      joltTimer -= dt;
+      if (joltTimer <= 0) {
+        joltTimer = 6.5 + Math.random() * 4.0;
+        shakeTime = 0.25;
+        shakeMag = 7;
+        sound.playDeflect();
+        addPopup(CX, CY - 110, 'SEISMIC JOLT! STABILIZE!', '#fbbf24');
+        platforms.forEach(p => {
+          p.tiltVel += (Math.random() > 0.5 ? 1 : -1) * (3.5 + Math.random() * 2.0);
+        });
+      }
+
+      // Over-tilt danger: if platforms tilt too far (< 25% balance) for too long, Core takes damage
+      if (platformBalance < 25) {
+        overTiltTimer += dt;
+        if (overTiltTimer >= 2.5) {
+          overTiltTimer = 0;
+          coreHp -= 1;
+          shakeTime = 0.3;
+          shakeMag = 10;
+          sound.playHit();
+          addPopup(CX, CY - 60, 'OVER-TILT! CORE HIT!', '#f43f5e');
+          updateHUD();
+          if (coreHp <= 0) {
+            triggerGameOver();
+            return;
+          }
+        }
+      } else {
+        overTiltTimer = Math.max(0, overTiltTimer - dt * 1.5);
+      }
+    }
 
     // Decorative ring rotations
     ringRotations[0] += dt * 0.35;
