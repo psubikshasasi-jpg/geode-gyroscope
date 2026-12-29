@@ -22,6 +22,9 @@
   const victoryScoreEl = document.getElementById('victory-score');
   const victoryNextLvlEl = document.getElementById('victory-next-lvl');
   const nextLevelBtn = document.getElementById('next-level-btn');
+  const victoryRestartBtn = document.getElementById('victory-restart-btn');
+  const victoryMenuBtn = document.getElementById('victory-menu-btn');
+  const gameoverMenuBtn = document.getElementById('gameover-menu-btn');
 
   const startBtn = document.getElementById('start-btn');
   const mainMenuPanel = document.getElementById('main-menu-panel');
@@ -1562,9 +1565,24 @@
   });
 
   // Button Listeners
+  function goToMainMenu() {
+    state = 'TITLE';
+    hud.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    levelSelectPanel.classList.add('hidden');
+    instructionsPanel.classList.add('hidden');
+    mainMenuPanel.classList.remove('hidden');
+    titleScreen.classList.remove('hidden');
+  }
+
   startBtn.addEventListener('click', () => startGame(1));
-  retryBtn.addEventListener('click', () => startGame(1));
+  retryBtn.addEventListener('click', () => startGame(level));
   nextLevelBtn.addEventListener('click', startNextLevel);
+  victoryRestartBtn.addEventListener('click', () => startGame(level));
+  victoryMenuBtn.addEventListener('click', goToMainMenu);
+  gameoverMenuBtn.addEventListener('click', goToMainMenu);
   resumeBtn.addEventListener('click', togglePause);
   restartPauseBtn.addEventListener('click', () => startGame(1));
 
