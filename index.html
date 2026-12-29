@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Geode Gyroscope</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-stat">
+          <span class="label">SCORE</span>
+          <span id="score-val" class="value">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">COMBO</span>
+          <span id="combo-val" class="value accent">x1</span>
+        </div>
+        <div class="hud-stat">
+          <span class="label">BEST</span>
+          <span id="best-val" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="integrity-group">
+          <span class="label">CORE</span>
+          <div id="core-hearts" class="hearts">
+            <span class="heart active">◆</span>
+            <span class="heart active">◆</span>
+            <span class="heart active">◆</span>
+          </div>
+        </div>
+
+        <div class="resonance-group">
+          <span class="label">RESONANCE [SPACE]</span>
+          <div class="bar-track">
+            <div id="resonance-bar" class="bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="hud-controls">
+          <button id="mute-btn" class="icon-btn" title="Toggle Sound (M)">🔊</button>
+          <button id="pause-btn" class="icon-btn" title="Pause (P)">⏸</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen" class="overlay">
+      <div class="panel">
+        <div class="badge">2D ARCADE</div>
+        <h1>GEODE<br /><span>GYROSCOPE</span></h1>
+        <p class="subtitle">Spin the crystalline rings. Catch energy shards. Deflect obsidian fractures.</p>
+
+        <div class="controls-grid">
+          <div class="ctrl"><kbd>A</kbd><kbd>D</kbd> or <kbd>◀</kbd><kbd>▶</kbd> <span>Spin Rings</span></div>
+          <div class="ctrl"><kbd>W</kbd><kbd>S</kbd> or <kbd>▲</kbd><kbd>▼</kbd> <span>Switch Orbit</span></div>
+          <div class="ctrl"><kbd>SPACE</kbd> <span>Resonance Pulse</span></div>
+          <div class="ctrl"><kbd>MOUSE</kbd> <span>Aim &amp; Pulse</span></div>
+        </div>
+
+        <button id="start-btn" class="primary-btn">ENTER THE GEODE</button>
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <button id="resume-btn" class="primary-btn">RESUME</button>
+        <button id="restart-pause-btn" class="secondary-btn">RESTART</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="panel">
+        <div class="badge danger">CORE SHATTERED</div>
+        <h2>GAME OVER</h2>
+        <div class="final-stats">
+          <div>
+            <span class="label">FINAL SCORE</span>
+            <span id="final-score" class="value">0</span>
+          </div>
+          <div>
+            <span class="label">HIGH SCORE</span>
+            <span id="final-best" class="value accent">0</span>
+          </div>
+        </div>
+        <button id="retry-btn" class="primary-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/audio.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>

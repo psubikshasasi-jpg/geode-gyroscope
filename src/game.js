@@ -1,0 +1,617 @@
+(() => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+
+  // UI Elements
+  const hud = document.getElementById('hud');
+  const titleScreen = document.getElementById('title-screen');
+  const pauseScreen = document.getElementById('pause-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+
+  const scoreEl = document.getElementById('score-val');
+  const comboEl = document.getElementById('combo-val');
+  const bestEl = document.getElementById('best-val');
+  const heartsEl = document.getElementById('core-hearts').children;
+  const resonanceBar = document.getElementById('resonance-bar');
+  const finalScoreEl = document.getElementById('final-score');
+  const finalBestEl = document.getElementById('final-best');
+
+  const startBtn = document.getElementById('start-btn');
+  const resumeBtn = document.getElementById('resume-btn');
+  const restartPauseBtn = document.getElementById('restart-pause-btn');
+  const retryBtn = document.getElementById('retry-btn');
+  const muteBtn = document.getElementById('mute-btn');
+  const pauseBtn = document.getElementById('pause-btn');
+
+  const sound = new window.SoundEngine();
+
+  // Logical coordinate system (800x800 centered at 400,400)
+  const SIZE = 800;
+  const CX = SIZE / 2;
+  const CY = SIZE / 2;
+  const RING_RADII = [115, 195, 275];
+  const CORE_RADIUS = 44;
+  const OUTER_WALL = 365;
+
+  // Game State
+  let state = 'TITLE'; // TITLE, PLAYING, PAUSED, GAMEOVER
+  let score = 0;
+  let highScore = Number(localStorage.getItem('geode_gyro_best') || 0);
+  let combo = 1;
+  let comboTimer = 0;
+  let coreHp = 3;
+  let resonance = 0; // 0..100
+  let shakeTime = 0;
+  let shakeMag = 0;
+  let elapsed = 0;
+
+  // Player Gyroscope
+  let angle = -Math.PI / 2;
+  let targetRingIdx = 1;
+  let currentRadius = RING_RADII[1];
+  let ringRotations = [0, 0, 0];
+
+  // Entities
+  let items = []; // crystals & hazards
+  let particles = [];
+  let popups = [];
+  let shockwaves = [];
+  let spawnTimer = 0;
+
+  // Input
+  const keys = {};
+  let pointerActive = false;
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform((canvas.width / SIZE), 0, 0, (canvas.height / SIZE), 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function resetGame() {
+    score = 0;
+    combo = 1;
+    comboTimer = 0;
+    coreHp = 3;
+    resonance = 0;
+    shakeTime = 0;
+    elapsed = 0;
+    angle = -Math.PI / 2;
+    targetRingIdx = 1;
+    currentRadius = RING_RADII[1];
+    items = [];
+    particles = [];
+    popups = [];
+    shockwaves = [];
+    spawnTimer = 0.5;
+    updateHUD();
+  }
+
+  function startGame() {
+    sound.init();
+    resetGame();
+    state = 'PLAYING';
+    titleScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+  }
+
+  function togglePause() {
+    if (state === 'PLAYING') {
+      state = 'PAUSED';
+      pauseScreen.classList.remove('hidden');
+    } else if (state === 'PAUSED') {
+      state = 'PLAYING';
+      pauseScreen.classList.add('hidden');
+    }
+  }
+
+  function triggerGameOver() {
+    state = 'GAMEOVER';
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem('geode_gyro_best', String(highScore));
+    }
+    finalScoreEl.textContent = score.toLocaleString();
+    finalBestEl.textContent = highScore.toLocaleString();
+    hud.classList.add('hidden');
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score.toLocaleString();
+    comboEl.textContent = `x${combo}`;
+    bestEl.textContent = highScore.toLocaleString();
+    for (let i = 0; i < 3; i++) {
+      heartsEl[i].classList.toggle('active', i < coreHp);
+    }
+    resonanceBar.style.width = `${Math.min(100, resonance)}%`;
+    resonanceBar.classList.toggle('ready', resonance >= 100);
+  }
+
+  function spawnParticles(x, y, color, count = 12, speed = 180) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.3 + Math.random() * 0.7) * speed;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        size: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color = '#fff') {
+    popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+  }
+
+  function triggerResonancePulse() {
+    if (state !== 'PLAYING' || resonance < 100) return;
+    resonance = 0;
+    sound.playPulse();
+    shakeTime = 0.25;
+    shakeMag = 8;
+    shockwaves.push({ r: CORE_RADIUS, maxR: OUTER_WALL + 20, alpha: 1 });
+
+    // Shatter all hazards, collect all crystals
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (it.type === 'hazard') {
+        spawnParticles(it.x, it.y, '#f43f5e', 16, 220);
+        score += 50 * combo;
+        addPopup(it.x, it.y, `+${50 * combo}`, '#fda4af');
+        items.splice(i, 1);
+      } else {
+        spawnParticles(it.x, it.y, it.color, 12, 160);
+        score += 100 * combo;
+        addPopup(it.x, it.y, `+${100 * combo}`, it.color);
+        items.splice(i, 1);
+      }
+    }
+    updateHUD();
+  }
+
+  function spawnItem() {
+    const a = Math.random() * Math.PI * 2;
+    const dist = OUTER_WALL;
+    const isHazard = Math.random() < Math.min(0.45, 0.25 + elapsed * 0.003);
+    const speed = 78 + Math.min(130, elapsed * 1.6) + Math.random() * 35;
+    const spiral = (Math.random() - 0.5) * 0.45;
+
+    const crystalColors = ['#22d3ee', '#a855f7', '#34d399', '#fbbf24'];
+    const color = isHazard ? '#f43f5e' : crystalColors[Math.floor(Math.random() * crystalColors.length)];
+
+    items.push({
+      type: isHazard ? 'hazard' : 'crystal',
+      x: CX + Math.cos(a) * dist,
+      y: CY + Math.sin(a) * dist,
+      angle: a,
+      dist,
+      speed,
+      spiral,
+      radius: isHazard ? 13 : 11,
+      rot: Math.random() * Math.PI * 2,
+      color
+    });
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function update(dt) {
+    if (state !== 'PLAYING') return;
+
+    elapsed += dt;
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Combo decay
+    if (combo > 1) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) {
+        combo = 1;
+        updateHUD();
+      }
+    }
+
+    // Rotate gyroscope rings
+    const spinSpeed = 3.4;
+    if (keys['ArrowLeft'] || keys['KeyA']) {
+      angle -= spinSpeed * dt;
+      pointerActive = false;
+    }
+    if (keys['ArrowRight'] || keys['KeyD']) {
+      angle += spinSpeed * dt;
+      pointerActive = false;
+    }
+
+    // Smoothly interpolate ring radius
+    const targetR = RING_RADII[targetRingIdx];
+    currentRadius += (targetR - currentRadius) * Math.min(1, dt * 16);
+
+    // Decorative ring rotations
+    ringRotations[0] += dt * 0.35;
+    ringRotations[1] -= dt * 0.22;
+    ringRotations[2] += dt * 0.14;
+
+    // Spawning
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnItem();
+      const baseInterval = Math.max(0.38, 1.15 - elapsed * 0.012);
+      spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
+    }
+
+    // Collector & Deflector positions
+    const colX = CX + Math.cos(angle) * currentRadius;
+    const colY = CY + Math.sin(angle) * currentRadius;
+    const shieldAngle = angle + Math.PI; // Opposite side
+
+    // Update items
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.dist -= it.speed * dt;
+      it.angle += it.spiral * dt;
+      it.rot += dt * 2.5;
+      it.x = CX + Math.cos(it.angle) * it.dist;
+      it.y = CY + Math.sin(it.angle) * it.dist;
+
+      // Check Collector collision
+      const dxC = it.x - colX;
+      const dyC = it.y - colY;
+      if (dxC * dxC + dyC * dyC < (it.radius + 18) * (it.radius + 18)) {
+        if (it.type === 'crystal') {
+          combo = Math.min(10, combo + 1);
+          comboTimer = 3.2;
+          const pts = 100 * combo;
+          score += pts;
+          resonance = Math.min(100, resonance + 14);
+          sound.playCrystal(combo);
+          spawnParticles(it.x, it.y, it.color, 14, 180);
+          addPopup(it.x, it.y, `+${pts}`, it.color);
+          items.splice(i, 1);
+          updateHUD();
+          continue;
+        } else {
+          // Hazard hit collector -> minor knockback/combo break
+          combo = 1;
+          sound.playHit();
+          shakeTime = 0.15;
+          shakeMag = 5;
+          spawnParticles(it.x, it.y, '#f43f5e', 14, 200);
+          addPopup(it.x, it.y, 'COMBO LOST', '#f43f5e');
+          items.splice(i, 1);
+          updateHUD();
+          continue;
+        }
+      }
+
+      // Check Deflector Shield Arc collision (opposite side of active ring)
+      if (Math.abs(it.dist - currentRadius) < 16) {
+        const diff = Math.abs(normalizeAngle(it.angle - shieldAngle));
+        if (diff < 0.58) {
+          if (it.type === 'hazard') {
+            const pts = 75 * combo;
+            score += pts;
+            resonance = Math.min(100, resonance + 10);
+            sound.playDeflect();
+            spawnParticles(it.x, it.y, '#d8b4fe', 14, 210);
+            addPopup(it.x, it.y, `SHATTER +${pts}`, '#d8b4fe');
+            items.splice(i, 1);
+            updateHUD();
+            continue;
+          }
+        }
+      }
+
+      // Check Core collision
+      if (it.dist <= CORE_RADIUS + it.radius * 0.6) {
+        if (it.type === 'hazard') {
+          coreHp -= 1;
+          combo = 1;
+          shakeTime = 0.3;
+          shakeMag = 10;
+          sound.playHit();
+          spawnParticles(it.x, it.y, '#f43f5e', 24, 240);
+          addPopup(CX, CY - 50, 'CORE HIT!', '#f43f5e');
+          items.splice(i, 1);
+          updateHUD();
+          if (coreHp <= 0) {
+            triggerGameOver();
+            return;
+          }
+        } else {
+          // Missed crystal absorbed by core (no points, resets combo)
+          spawnParticles(it.x, it.y, it.color, 6, 90);
+          items.splice(i, 1);
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.y -= 36 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+
+    // Update shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.r += 540 * dt;
+      sw.alpha = Math.max(0, 1 - sw.r / sw.maxR);
+      if (sw.r >= sw.maxR) shockwaves.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    ctx.clearRect(0, 0, SIZE, SIZE);
+
+    // Screen shake
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeMag * 2;
+      const sy = (Math.random() - 0.5) * shakeMag * 2;
+      ctx.translate(sx, sy);
+    }
+
+    // Outer Geode Octagon/Dodecagon Frame
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(ringRotations[2] * 0.25);
+    ctx.beginPath();
+    const sides = 12;
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const x = Math.cos(a) * OUTER_WALL;
+      const y = Math.sin(a) * OUTER_WALL;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    // 3 Concentric Gyroscope Rings
+    RING_RADII.forEach((r, idx) => {
+      const isActive = idx === targetRingIdx;
+      ctx.save();
+      ctx.translate(CX, CY);
+      ctx.rotate(ringRotations[idx]);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.strokeStyle = isActive ? 'rgba(34, 211, 238, 0.35)' : 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = isActive ? 2.5 : 1.5;
+      ctx.setLineDash(isActive ? [] : [8, 12]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    });
+
+    // Shockwaves
+    shockwaves.forEach(sw => {
+      ctx.beginPath();
+      ctx.arc(CX, CY, sw.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(34, 211, 238, ${sw.alpha})`;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    });
+
+    // Geode Core
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(-ringRotations[0] * 0.8);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const x = Math.cos(a) * CORE_RADIUS;
+      const y = Math.sin(a) * CORE_RADIUS;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    const coreGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, CORE_RADIUS);
+    coreGrad.addColorStop(0, '#e0f2fe');
+    coreGrad.addColorStop(0.55, coreHp > 1 ? '#22d3ee' : '#f43f5e');
+    coreGrad.addColorStop(1, 'rgba(168, 85, 247, 0.35)');
+    ctx.fillStyle = coreGrad;
+    ctx.shadowColor = coreHp > 1 ? '#22d3ee' : '#f43f5e';
+    ctx.shadowBlur = 22;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Player Deflector Shield Arc (opposite side of collector)
+    const shieldAngle = angle + Math.PI;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, currentRadius, shieldAngle - 0.52, shieldAngle + 0.52);
+    ctx.strokeStyle = '#d8b4fe';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = '#a855f7';
+    ctx.shadowBlur = 16;
+    ctx.stroke();
+    ctx.restore();
+
+    // Player Collector Node
+    const colX = CX + Math.cos(angle) * currentRadius;
+    const colY = CY + Math.sin(angle) * currentRadius;
+    ctx.save();
+    ctx.translate(colX, colY);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#22d3ee';
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 18;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+
+    // Items (Crystals & Hazards)
+    items.forEach(it => {
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.rotate(it.rot);
+      ctx.shadowColor = it.color;
+      ctx.shadowBlur = 12;
+
+      if (it.type === 'crystal') {
+        // Diamond crystal
+        ctx.beginPath();
+        ctx.moveTo(0, -it.radius);
+        ctx.lineTo(it.radius * 0.75, 0);
+        ctx.lineTo(0, it.radius);
+        ctx.lineTo(-it.radius * 0.75, 0);
+        ctx.closePath();
+        ctx.fillStyle = it.color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        // Spiky obsidian hazard
+        ctx.beginPath();
+        const spikes = 5;
+        for (let s = 0; s < spikes * 2; s++) {
+          const r = s % 2 === 0 ? it.radius * 1.15 : it.radius * 0.5;
+          const a = (s / (spikes * 2)) * Math.PI * 2;
+          if (s === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#f43f5e';
+        ctx.fill();
+        ctx.strokeStyle = '#fecdd3';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+
+    // Particles
+    particles.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Floating Popups
+    popups.forEach(pop => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.font = 'bold 16px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  // Main Loop
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Keyboard Controls
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      if (state === 'PLAYING' && targetRingIdx < 2) {
+        targetRingIdx++;
+        sound.playShift();
+      }
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      if (state === 'PLAYING' && targetRingIdx > 0) {
+        targetRingIdx--;
+        sound.playShift();
+      }
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      if (state === 'PLAYING') triggerResonancePulse();
+      else if (state === 'TITLE' || state === 'GAMEOVER') startGame();
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state === 'PLAYING' || state === 'PAUSED') togglePause();
+    } else if (e.code === 'KeyM') {
+      const muted = sound.toggleMute();
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  // Mouse / Pointer Controls
+  canvas.addEventListener('pointermove', (e) => {
+    if (state !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * SIZE - CX;
+    const y = ((e.clientY - rect.top) / rect.height) * SIZE - CY;
+    angle = Math.atan2(y, x);
+    pointerActive = true;
+  });
+
+  canvas.addEventListener('pointerdown', () => {
+    if (state === 'PLAYING') {
+      triggerResonancePulse();
+    }
+  });
+
+  // Button Listeners
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+  resumeBtn.addEventListener('click', togglePause);
+  restartPauseBtn.addEventListener('click', startGame);
+  pauseBtn.addEventListener('click', togglePause);
+  muteBtn.addEventListener('click', () => {
+    const muted = sound.toggleMute();
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  // Initialize best score display
+  bestEl.textContent = highScore.toLocaleString();
+})();
