@@ -475,7 +475,7 @@
       }
       it.rot += dt * 2.5;
 
-      // Check Angled Bumper Wall collision (2D vector reflection)
+      // Check Angled Bumper Wall collision (exact Circle-vs-OBB + restitution)
       for (let bi = 0; bi < bumpers.length; bi++) {
         const b = bumpers[bi];
         const dx = it.x - b.x;
@@ -484,25 +484,73 @@
         const sinA = Math.sin(-b.angle);
         const lx = dx * cosA - dy * sinA;
         const ly = dx * sinA + dy * cosA;
-        if (Math.abs(lx) < b.length * 0.5 + it.radius && Math.abs(ly) < b.thickness * 0.5 + it.radius) {
-          // Reflect velocity across bumper normal
-          const nx = -Math.sin(b.angle);
-          const ny = Math.cos(b.angle);
+
+        const hw = b.length * 0.5;
+        const ht = b.thickness * 0.5;
+        const cx = Math.max(-hw, Math.min(hw, lx));
+        const cy = Math.max(-ht, Math.min(ht, ly));
+        const dlx = lx - cx;
+        const dly = ly - cy;
+        const distSq = dlx * dlx + dly * dly;
+
+        if (distSq < it.radius * it.radius) {
+          let nlx = 0;
+          let nly = 0;
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            nlx = dlx / dist;
+            nly = dly / dist;
+          } else {
+            // Center inside OBB: push out along shallowest axis
+            if (hw - Math.abs(lx) < ht - Math.abs(ly)) {
+              nlx = lx >= 0 ? 1 : -1;
+            } else {
+              nly = ly >= 0 ? 1 : -1;
+            }
+          }
+
+          // Rotate local normal back to world space
+          const cosW = Math.cos(b.angle);
+          const sinW = Math.sin(b.angle);
+          const nx = nlx * cosW - nly * sinW;
+          const ny = nlx * sinW + nly * cosW;
+
+          // Resolve penetration
+          const penetration = it.radius - dist;
+          it.x += nx * (penetration + 1.5);
+          it.y += ny * (penetration + 1.5);
+
           const vx = it.bounced ? it.vx : -Math.cos(it.angle) * it.speed;
           const vy = it.bounced ? it.vy : -Math.sin(it.angle) * it.speed;
           const dot = vx * nx + vy * ny;
-          it.vx = vx - 2 * dot * nx;
-          it.vy = vy - 2 * dot * ny;
-          // Push slightly outside bumper to prevent sticking
-          const sign = ly >= 0 ? 1 : -1;
-          it.x += nx * sign * 6;
-          it.y += ny * sign * 6;
+          if (dot < 0) {
+            const restitution = 0.92;
+            it.vx = vx - (1 + restitution) * dot * nx;
+            it.vy = vy - (1 + restitution) * dot * ny;
+          } else {
+            it.vx = vx;
+            it.vy = vy;
+          }
+
           it.bounced = true;
           b.flash = 1;
           sound.playShift();
           spawnParticles(it.x, it.y, '#e879f9', 6, 120);
           break;
         }
+      }
+
+      // Outer Geode Wall rebound for bounced objects
+      if (it.bounced && it.dist > OUTER_WALL - it.radius) {
+        const nx = -Math.cos(it.angle);
+        const ny = -Math.sin(it.angle);
+        const dot = it.vx * nx + it.vy * ny;
+        if (dot < 0) {
+          it.vx -= 1.9 * dot * nx;
+          it.vy -= 1.9 * dot * ny;
+        }
+        it.x = CX + Math.cos(it.angle) * (OUTER_WALL - it.radius - 1);
+        it.y = CY + Math.sin(it.angle) * (OUTER_WALL - it.radius - 1);
       }
 
       // Check Collector collision (crystals only collectible after indirect rebound)
