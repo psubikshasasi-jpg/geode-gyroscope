@@ -54,6 +54,9 @@
   let innerTargetAngle = 0;
   let innerVelocity = 0;
 
+  let precessionAngle = 0;
+  let precessionTilt = 0;
+
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
   let ringRotations = [0, 0, 0];
@@ -185,6 +188,8 @@
     innerAngle = 0;
     innerTargetAngle = 0;
     innerVelocity = 0;
+    precessionAngle = 0;
+    precessionTilt = 0;
     targetRingIdx = 1;
     currentRadius = RING_RADII[1];
     items = [];
@@ -375,9 +380,16 @@
     const targetR = RING_RADII[targetRingIdx];
     currentRadius += (targetR - currentRadius) * Math.min(1, dt * 16);
 
-    // Update tilting platforms with realistic spring-damper physics
+    // Gyroscopic Precession: combined ring spin shifts gyroscope orientation
+    const netSpin = angularVelocity * 0.6 + innerVelocity * 0.4;
+    precessionAngle += (0.25 + netSpin * 0.35) * dt;
+    const targetPrecessionTilt = Math.max(-0.45, Math.min(0.45, netSpin * 0.12));
+    precessionTilt += (targetPrecessionTilt - precessionTilt) * Math.min(1, dt * 6);
+
+    // Update tilting platforms: rotation & precession affect platform balance
     platforms.forEach(p => {
-      p.targetTilt = Math.sin(elapsed * p.freq + p.phase) * 0.48 * p.dir;
+      const gyroTorque = Math.sin(precessionAngle - p.baseAngle) * (Math.abs(netSpin) * 0.14 + 0.18);
+      p.targetTilt = Math.sin(elapsed * p.freq + p.phase) * 0.32 * p.dir + gyroTorque + precessionTilt * 0.45 * p.dir;
       const springForce = (p.targetTilt - p.tilt) * 18;
       const damping = -p.tiltVel * 4.5;
       p.tiltVel += (springForce + damping) * dt;
@@ -657,11 +669,12 @@
 
     ctx.save();
     ctx.translate(CX, CY);
+    ctx.rotate(precessionAngle * 0.25);
 
-    // Outer Gimbal Ring (driven independently by Outer Ring input `angle`)
+    // Outer Gimbal Ring (driven independently by Outer Ring input `angle` + precession)
     ctx.save();
     ctx.rotate(angle + timeSec * 0.15);
-    ctx.scale(1, 0.42 + 0.18 * Math.sin(timeSec * 1.1));
+    ctx.scale(1, Math.max(0.22, 0.42 + 0.18 * Math.sin(timeSec * 1.1) + precessionTilt * 0.35));
     ctx.beginPath();
     ctx.arc(0, 0, CORE_RADIUS * 1.18, 0, Math.PI * 2);
     ctx.strokeStyle = secondaryColor;
@@ -680,10 +693,10 @@
     }
     ctx.restore();
 
-    // Inner Gimbal Ring (driven independently by Inner Ring input `innerAngle`)
+    // Inner Gimbal Ring (driven independently by Inner Ring input `innerAngle` + precession)
     ctx.save();
     ctx.rotate(innerAngle - timeSec * 0.2 + Math.PI / 3);
-    ctx.scale(0.45 + 0.18 * Math.cos(timeSec * 1.4), 1);
+    ctx.scale(Math.max(0.22, 0.45 + 0.18 * Math.cos(timeSec * 1.4) - precessionTilt * 0.35), 1);
     ctx.beginPath();
     ctx.arc(0, 0, CORE_RADIUS * 0.92, 0, Math.PI * 2);
     ctx.strokeStyle = primaryColor;
