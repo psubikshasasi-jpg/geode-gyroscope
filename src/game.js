@@ -64,6 +64,32 @@
   const caveCrystals = [];
   const caveSpores = [];
   const caveVeins = [];
+  const platforms = [];
+
+  function initPlatforms() {
+    platforms.length = 0;
+    const configs = [
+      { angle: Math.PI * 0.25, dist: 155, width: 64, freq: 1.1, dir: 1 },
+      { angle: Math.PI * 0.75, dist: 235, width: 72, freq: 0.9, dir: -1 },
+      { angle: Math.PI * 1.25, dist: 155, width: 64, freq: 1.25, dir: 1 },
+      { angle: Math.PI * 1.75, dist: 235, width: 72, freq: 0.85, dir: -1 }
+    ];
+    configs.forEach((cfg, idx) => {
+      platforms.push({
+        baseAngle: cfg.angle,
+        dist: cfg.dist,
+        width: cfg.width,
+        thickness: 12,
+        tilt: 0,
+        tiltVel: 0,
+        targetTilt: 0,
+        freq: cfg.freq,
+        dir: cfg.dir,
+        phase: idx * 1.4
+      });
+    });
+  }
+  initPlatforms();
 
   function generateCaveEnvironment() {
     const palette = [
@@ -321,6 +347,15 @@
     const targetR = RING_RADII[targetRingIdx];
     currentRadius += (targetR - currentRadius) * Math.min(1, dt * 16);
 
+    // Update tilting platforms with realistic spring-damper physics
+    platforms.forEach(p => {
+      p.targetTilt = Math.sin(elapsed * p.freq + p.phase) * 0.48 * p.dir;
+      const springForce = (p.targetTilt - p.tilt) * 18;
+      const damping = -p.tiltVel * 4.5;
+      p.tiltVel += (springForce + damping) * dt;
+      p.tilt += p.tiltVel * dt;
+    });
+
     // Decorative ring rotations
     ringRotations[0] += dt * 0.35;
     ringRotations[1] -= dt * 0.22;
@@ -393,6 +428,29 @@
             updateHUD();
             continue;
           }
+        }
+      }
+
+      // Check Tilting Platform collision (realistic bounce & impulse)
+      for (let pi = 0; pi < platforms.length; pi++) {
+        const p = platforms[pi];
+        const px = CX + Math.cos(p.baseAngle) * p.dist;
+        const py = CY + Math.sin(p.baseAngle) * p.dist;
+        const worldAngle = p.baseAngle + Math.PI / 2 + p.tilt;
+        const dx = it.x - px;
+        const dy = it.y - py;
+        // Project into platform local space
+        const cosA = Math.cos(-worldAngle);
+        const sinA = Math.sin(-worldAngle);
+        const lx = dx * cosA - dy * sinA;
+        const ly = dx * sinA + dy * cosA;
+        if (Math.abs(lx) < p.width * 0.5 + it.radius && Math.abs(ly) < p.thickness * 0.5 + it.radius) {
+          // Deflect item outward & impart realistic tilt impulse
+          it.spiral = (lx >= 0 ? 1 : -1) * 0.85;
+          it.dist += 18;
+          p.tiltVel += (lx / p.width) * 3.2;
+          spawnParticles(it.x, it.y, '#94a3b8', 5, 90);
+          break;
         }
       }
 
@@ -676,6 +734,53 @@
     ctx.restore();
   }
 
+  function drawPlatforms(timeSec) {
+    platforms.forEach(p => {
+      const px = CX + Math.cos(p.baseAngle) * p.dist;
+      const py = CY + Math.sin(p.baseAngle) * p.dist;
+      const worldAngle = p.baseAngle + Math.PI / 2 + p.tilt;
+      const hw = p.width * 0.5;
+      const ht = p.thickness * 0.5;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(worldAngle);
+
+      // Subtle levitation glow underneath
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 12;
+
+      // 3D-style underside / depth edge
+      ctx.fillStyle = '#1e1b4b';
+      ctx.beginPath();
+      ctx.roundRect(-hw, -ht + 4, p.width, p.thickness, 4);
+      ctx.fill();
+
+      // Top crystalline slab surface
+      const grad = ctx.createLinearGradient(-hw, -ht, hw, ht);
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(0.5, '#6366f1');
+      grad.addColorStop(1, '#a855f7');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -ht, p.width, p.thickness, 4);
+      ctx.fill();
+
+      // Crisp highlight rim
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Center pivot indicator so tilt angle is immediately readable
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    });
+  }
+
   function draw() {
     const timeSec = performance.now() * 0.001;
     ctx.save();
@@ -733,6 +838,9 @@
       ctx.lineWidth = 6;
       ctx.stroke();
     });
+
+    // Floating Tilting Platforms
+    drawPlatforms(timeSec);
 
     // Central Gyroscope with two gimbal rings & faceted crystal core
     drawCentralGyroscope(timeSec);
