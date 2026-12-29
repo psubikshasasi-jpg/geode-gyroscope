@@ -61,12 +61,13 @@
   let joltTimer = 7.0;
   let overTiltTimer = 0;
 
-  // Level 1 Tutorial State
-  let level = 1; // 1 = Tutorial, 2+ = Arcade
+  // Level 1 Tutorial & Level 2 Bumper-Wall Challenge State
+  let level = 1; // 1 = Tutorial, 2 = Bumper-Wall Challenge, 3+ = Endless Arcade
   let tutorialStep = 0; // 0: rotate & catch 3 crystals, 1: hold balance > 65%, 2: complete
   let tutorialCatches = 0;
   let tutorialBalanceTime = 0;
   let tutorialBannerTimer = 0;
+  let challengeRebounds = 0;
 
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
@@ -232,6 +233,7 @@
     tutorialCatches = 0;
     tutorialBalanceTime = 0;
     tutorialBannerTimer = 0;
+    challengeRebounds = 0;
     targetRingIdx = 1;
     currentRadius = RING_RADII[1];
     items = [];
@@ -640,6 +642,13 @@
               tutorialStep = 1;
               addPopup(CX, CY - 80, 'GREAT! NOW STABILIZE BALANCE', '#22d3ee');
             }
+          } else if (level === 2) {
+            challengeRebounds++;
+            if (challengeRebounds >= 3) {
+              level = 3;
+              sound.playPulse();
+              addPopup(CX, CY - 80, 'CHALLENGE COMPLETE! ENDLESS MODE', '#34d399');
+            }
           }
           combo = Math.min(10, combo + 1);
           comboTimer = 3.2;
@@ -991,11 +1000,11 @@
     ctx.stroke();
 
     ctx.restore();
-    // Level 1 Tutorial Banner
-    if (state === 'PLAYING' && level === 1) {
+    // Level 1 Tutorial & Level 2 Bumper-Wall Challenge Banner
+    if (state === 'PLAYING' && (level === 1 || level === 2)) {
       ctx.save();
       ctx.fillStyle = 'rgba(10, 9, 24, 0.82)';
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.strokeStyle = level === 2 ? 'rgba(232, 121, 249, 0.65)' : 'rgba(34, 211, 238, 0.5)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(CX - 230, 82, 460, 46, 10);
@@ -1006,12 +1015,16 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e0f2fe';
       let msg = '';
-      if (tutorialStep === 0) {
-        msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
-      } else if (tutorialStep === 1) {
-        msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+      if (level === 1) {
+        if (tutorialStep === 0) {
+          msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
+        } else if (tutorialStep === 1) {
+          msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+        } else {
+          msg = 'TUTORIAL COMPLETE! Starting Bumper-Wall Challenge...';
+        }
       } else {
-        msg = 'TUTORIAL COMPLETE! Entering Endless Geode Mode...';
+        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Indirect Rebounds off Bumper Walls!`;
       }
       ctx.fillText(msg, CX, 110);
       ctx.restore();
@@ -1265,11 +1278,11 @@
       ctx.restore();
     });
 
-    // Level 1 Tutorial Banner
-    if (state === 'PLAYING' && level === 1) {
+    // Level 1 Tutorial & Level 2 Bumper-Wall Challenge Banner
+    if (state === 'PLAYING' && (level === 1 || level === 2)) {
       ctx.save();
       ctx.fillStyle = 'rgba(10, 9, 24, 0.82)';
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.strokeStyle = level === 2 ? 'rgba(232, 121, 249, 0.65)' : 'rgba(34, 211, 238, 0.5)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(CX - 230, 82, 460, 46, 10);
@@ -1280,12 +1293,16 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e0f2fe';
       let msg = '';
-      if (tutorialStep === 0) {
-        msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
-      } else if (tutorialStep === 1) {
-        msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+      if (level === 1) {
+        if (tutorialStep === 0) {
+          msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
+        } else if (tutorialStep === 1) {
+          msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+        } else {
+          msg = 'TUTORIAL COMPLETE! Starting Bumper-Wall Challenge...';
+        }
       } else {
-        msg = 'TUTORIAL COMPLETE! Entering Endless Geode Mode...';
+        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Indirect Rebounds off Bumper Walls!`;
       }
       ctx.fillText(msg, CX, 110);
       ctx.restore();
