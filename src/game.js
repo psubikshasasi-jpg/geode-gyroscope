@@ -494,6 +494,7 @@
 
     // Update tilting platforms: faster tilting & accuracy-dependent stabilization
     let totalAbsTilt = 0;
+    let allPlatformsStable = true;
     const rawSpin = Math.abs(angularVelocity) + Math.abs(innerVelocity);
     // Accurate stabilization peaks when spin is controlled (not over-spinning wildly)
     const accuracyFactor = rawSpin > 0.2 ? Math.max(0.15, 1 - Math.abs(rawSpin - 3.6) * 0.18) : 0;
@@ -508,6 +509,9 @@
       p.tiltVel += (springForce + damping) * dt;
       p.tilt += p.tiltVel * dt;
       totalAbsTilt += Math.abs(p.tilt);
+      if (1 - Math.abs(p.tilt) / 0.55 < 0.78) {
+        allPlatformsStable = false;
+      }
     });
     const avgTilt = totalAbsTilt / platforms.length;
     platformBalance = Math.max(0, Math.min(100, Math.round((1 - avgTilt / 0.55) * 100)));
@@ -525,7 +529,7 @@
         addPopup(CX, CY + 75, `STABLE +${bonus}`, '#34d399');
         updateHUD();
       }
-      if (level >= 2 && platformBalance >= 85) {
+      if (level >= 2 && allPlatformsStable) {
         victoryStableTimer += dt;
         if (victoryStableTimer >= 3.0) {
           triggerVictory();
@@ -1133,6 +1137,16 @@
       ctx.restore();
     }
 
+    // Victory stability countdown indicator when all platforms are stabilized
+    if (state === 'PLAYING' && level >= 2 && victoryStableTimer > 0) {
+      ctx.save();
+      ctx.font = 'bold 14px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`ALL PLATFORMS STABILIZED: ${victoryStableTimer.toFixed(1)}s / 3.0s`, CX, 148);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -1435,6 +1449,16 @@
         msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Double-Rebound Crystals (2+ Bounces)!`;
       }
       ctx.fillText(msg, CX, 110);
+      ctx.restore();
+    }
+
+    // Victory stability countdown indicator when all platforms are stabilized
+    if (state === 'PLAYING' && level >= 2 && victoryStableTimer > 0) {
+      ctx.save();
+      ctx.font = 'bold 14px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`ALL PLATFORMS STABILIZED: ${victoryStableTimer.toFixed(1)}s / 3.0s`, CX, 148);
       ctx.restore();
     }
 
