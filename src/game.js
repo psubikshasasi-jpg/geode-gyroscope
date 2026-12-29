@@ -59,6 +59,13 @@
   let precessionTilt = 0;
   let platformBalance = 100; // 0..100%
 
+  // Level 1 Tutorial State
+  let level = 1; // 1 = Tutorial, 2+ = Arcade
+  let tutorialStep = 0; // 0: rotate & catch 3 crystals, 1: hold balance > 65%, 2: complete
+  let tutorialCatches = 0;
+  let tutorialBalanceTime = 0;
+  let tutorialBannerTimer = 0;
+
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
   let ringRotations = [0, 0, 0];
@@ -215,6 +222,11 @@
     innerVelocity = 0;
     precessionAngle = 0;
     precessionTilt = 0;
+    level = 1;
+    tutorialStep = 0;
+    tutorialCatches = 0;
+    tutorialBalanceTime = 0;
+    tutorialBannerTimer = 0;
     targetRingIdx = 1;
     currentRadius = RING_RADII[1];
     items = [];
@@ -319,8 +331,8 @@
   function spawnItem() {
     const a = Math.random() * Math.PI * 2;
     const dist = OUTER_WALL;
-    const isHazard = Math.random() < Math.min(0.45, 0.25 + elapsed * 0.003);
-    const speed = 78 + Math.min(130, elapsed * 1.6) + Math.random() * 35;
+    const isHazard = level === 1 ? false : Math.random() < Math.min(0.45, 0.25 + elapsed * 0.003);
+    const speed = (level === 1 ? 62 : 78 + Math.min(130, elapsed * 1.6)) + Math.random() * 25;
     const spiral = (Math.random() - 0.5) * 0.45;
 
     const crystalColors = ['#22d3ee', '#a855f7', '#34d399', '#fbbf24'];
@@ -441,17 +453,37 @@
     ringRotations[1] -= dt * 0.22;
     ringRotations[2] += dt * 0.14;
 
-    // Spawning
+    // Level 1 Tutorial progression
+    if (level === 1) {
+      if (tutorialStep === 1 && platformBalance >= 65) {
+        tutorialBalanceTime += dt;
+        if (tutorialBalanceTime >= 3.0) {
+          tutorialStep = 2;
+          tutorialBannerTimer = 2.5;
+          sound.playPulse();
+          addPopup(CX, CY - 80, 'TUTORIAL COMPLETE!', '#34d399');
+        }
+      } else if (tutorialStep === 2) {
+        tutorialBannerTimer -= dt;
+        if (tutorialBannerTimer <= 0) {
+          level = 2;
+        }
+      }
+    }
+
+    // Spawning (Level 1 Tutorial spawns slower, friendly crystals only)
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       spawnItem();
-      const baseInterval = Math.max(0.38, 1.15 - elapsed * 0.012);
+      const baseInterval = level === 1 ? 1.45 : Math.max(0.38, 1.15 - elapsed * 0.012);
       spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
     }
 
-    // Collector & Deflector positions
+    // Collector & Deflector positions (Two Gyroscope Nodes: Outer & Inner)
     const colX = CX + Math.cos(angle) * currentRadius;
     const colY = CY + Math.sin(angle) * currentRadius;
+    const innerColX = CX + Math.cos(innerAngle) * RING_RADII[0];
+    const innerColY = CY + Math.sin(innerAngle) * RING_RADII[0];
     const shieldAngle = angle + Math.PI; // Opposite side
 
     // Decay bumper hit flashes
@@ -553,11 +585,22 @@
         it.y = CY + Math.sin(it.angle) * (OUTER_WALL - it.radius - 1);
       }
 
-      // Check Collector collision (crystals only collectible after indirect rebound)
+      // Check Collector collision (either Outer or Inner Gyroscope Node; crystals collectible after rebound, or directly in Level 1 tutorial)
       const dxC = it.x - colX;
       const dyC = it.y - colY;
-      if (dxC * dxC + dyC * dyC < (it.radius + 18) * (it.radius + 18)) {
-        if (it.type === 'crystal' && it.bounced) {
+      const dxI = it.x - innerColX;
+      const dyI = it.y - innerColY;
+      const hitOuter = dxC * dxC + dyC * dyC < (it.radius + 18) * (it.radius + 18);
+      const hitInner = dxI * dxI + dyI * dyI < (it.radius + 16) * (it.radius + 16);
+      if (hitOuter || hitInner) {
+        if (it.type === 'crystal' && (it.bounced || level === 1)) {
+          if (level === 1 && tutorialStep === 0) {
+            tutorialCatches++;
+            if (tutorialCatches >= 3) {
+              tutorialStep = 1;
+              addPopup(CX, CY - 80, 'GREAT! NOW STABILIZE BALANCE', '#22d3ee');
+            }
+          }
           combo = Math.min(10, combo + 1);
           comboTimer = 3.2;
           const pts = 100 * combo;
@@ -908,6 +951,32 @@
     ctx.stroke();
 
     ctx.restore();
+    // Level 1 Tutorial Banner
+    if (state === 'PLAYING' && level === 1) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 9, 24, 0.82)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(CX - 230, 82, 460, 46, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 13px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e0f2fe';
+      let msg = '';
+      if (tutorialStep === 0) {
+        msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
+      } else if (tutorialStep === 1) {
+        msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+      } else {
+        msg = 'TUTORIAL COMPLETE! Entering Endless Geode Mode...';
+      }
+      ctx.fillText(msg, CX, 110);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -1076,6 +1145,23 @@
     ctx.stroke();
     ctx.restore();
 
+    // Player Inner Gyroscope Node (driven by innerAngle on Inner Ring)
+    const innerColX = CX + Math.cos(innerAngle) * RING_RADII[0];
+    const innerColY = CY + Math.sin(innerAngle) * RING_RADII[0];
+    ctx.save();
+    ctx.translate(innerColX, innerColY);
+    ctx.rotate(innerAngle);
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#a855f7';
+    ctx.shadowColor = '#a855f7';
+    ctx.shadowBlur = 16;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+
     // Items (Crystals & Hazards)
     items.forEach(it => {
       ctx.save();
@@ -1138,6 +1224,32 @@
       ctx.fillText(pop.text, pop.x, pop.y);
       ctx.restore();
     });
+
+    // Level 1 Tutorial Banner
+    if (state === 'PLAYING' && level === 1) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 9, 24, 0.82)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(CX - 230, 82, 460, 46, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 13px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e0f2fe';
+      let msg = '';
+      if (tutorialStep === 0) {
+        msg = `LEVEL 1 TUTORIAL: Rotate Outer (A/D or Mouse) & Inner (Q/E) — Catch ${tutorialCatches}/3 Crystals`;
+      } else if (tutorialStep === 1) {
+        msg = `STABILIZE: Keep BALANCE > 65% by rotating rings (${tutorialBalanceTime.toFixed(1)}s / 3.0s)`;
+      } else {
+        msg = 'TUTORIAL COMPLETE! Entering Endless Geode Mode...';
+      }
+      ctx.fillText(msg, CX, 110);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
