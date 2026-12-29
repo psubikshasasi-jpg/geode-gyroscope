@@ -45,10 +45,15 @@
   let shakeMag = 0;
   let elapsed = 0;
 
-  // Player Gyroscope
+  // Player Gyroscope (Outer & Inner rings respond independently)
   let angle = -Math.PI / 2;
   let targetAngle = -Math.PI / 2;
   let angularVelocity = 0;
+
+  let innerAngle = 0;
+  let innerTargetAngle = 0;
+  let innerVelocity = 0;
+
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
   let ringRotations = [0, 0, 0];
@@ -177,6 +182,9 @@
     angle = -Math.PI / 2;
     targetAngle = -Math.PI / 2;
     angularVelocity = 0;
+    innerAngle = 0;
+    innerTargetAngle = 0;
+    innerVelocity = 0;
     targetRingIdx = 1;
     currentRadius = RING_RADII[1];
     items = [];
@@ -321,7 +329,7 @@
       }
     }
 
-    // Rotate gyroscope rings smoothly (keyboard with velocity easing, mouse with shortest-angle damping)
+    // Rotate Outer Ring (A/D, Left/Right, or Mouse)
     const maxSpinSpeed = 4.2;
     let keyDir = 0;
     if (keys['ArrowLeft'] || keys['KeyA']) keyDir -= 1;
@@ -333,7 +341,7 @@
       angularVelocity += (targetVel - angularVelocity) * Math.min(1, dt * 18);
       angle += angularVelocity * dt;
       targetAngle = angle;
-    } else if (pointerActive) {
+    } else if (pointerActive && !keys['ShiftLeft'] && !keys['ShiftRight']) {
       angularVelocity *= Math.max(0, 1 - dt * 16);
       const diff = normalizeAngle(targetAngle - angle);
       angle += diff * (1 - Math.exp(-24 * dt));
@@ -341,6 +349,26 @@
       angularVelocity *= Math.max(0, 1 - dt * 14);
       angle += angularVelocity * dt;
       targetAngle = angle;
+    }
+
+    // Rotate Inner Ring independently (Q/E, Z/C, or Shift + Mouse)
+    let innerDir = 0;
+    if (keys['KeyQ'] || keys['KeyZ']) innerDir -= 1;
+    if (keys['KeyE'] || keys['KeyC']) innerDir += 1;
+
+    if (innerDir !== 0) {
+      const targetInnerVel = innerDir * maxSpinSpeed * 1.15;
+      innerVelocity += (targetInnerVel - innerVelocity) * Math.min(1, dt * 18);
+      innerAngle += innerVelocity * dt;
+      innerTargetAngle = innerAngle;
+    } else if (pointerActive && (keys['ShiftLeft'] || keys['ShiftRight'])) {
+      innerVelocity *= Math.max(0, 1 - dt * 16);
+      const diff = normalizeAngle(innerTargetAngle - innerAngle);
+      innerAngle += diff * (1 - Math.exp(-24 * dt));
+    } else {
+      innerVelocity *= Math.max(0, 1 - dt * 14);
+      innerAngle += innerVelocity * dt;
+      innerTargetAngle = innerAngle;
     }
 
     // Smoothly interpolate ring radius
@@ -630,9 +658,9 @@
     ctx.save();
     ctx.translate(CX, CY);
 
-    // Outer Gimbal Ring (tilted 3D-style ellipse)
+    // Outer Gimbal Ring (driven independently by Outer Ring input `angle`)
     ctx.save();
-    ctx.rotate(timeSec * 0.55);
+    ctx.rotate(angle + timeSec * 0.15);
     ctx.scale(1, 0.42 + 0.18 * Math.sin(timeSec * 1.1));
     ctx.beginPath();
     ctx.arc(0, 0, CORE_RADIUS * 1.18, 0, Math.PI * 2);
@@ -652,9 +680,9 @@
     }
     ctx.restore();
 
-    // Inner Gimbal Ring (counter-rotating perpendicular tilt)
+    // Inner Gimbal Ring (driven independently by Inner Ring input `innerAngle`)
     ctx.save();
-    ctx.rotate(-timeSec * 0.85 + Math.PI / 3);
+    ctx.rotate(innerAngle - timeSec * 0.2 + Math.PI / 3);
     ctx.scale(0.45 + 0.18 * Math.cos(timeSec * 1.4), 1);
     ctx.beginPath();
     ctx.arc(0, 0, CORE_RADIUS * 0.92, 0, Math.PI * 2);
@@ -988,7 +1016,12 @@
     const rect = canvas.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * SIZE - CX;
     const y = ((e.clientY - rect.top) / rect.height) * SIZE - CY;
-    targetAngle = Math.atan2(y, x);
+    const pointerAngle = Math.atan2(y, x);
+    if (e.shiftKey) {
+      innerTargetAngle = pointerAngle;
+    } else {
+      targetAngle = pointerAngle;
+    }
     pointerActive = true;
   });
 
