@@ -114,14 +114,23 @@
     });
   }
 
-  function initPlatforms() {
+  function initPlatforms(lvl = 1) {
     platforms.length = 0;
-    const configs = [
-      { angle: Math.PI * 0.25, dist: 155, width: 64, freq: 1.1, dir: 1 },
-      { angle: Math.PI * 0.75, dist: 235, width: 72, freq: 0.9, dir: -1 },
-      { angle: Math.PI * 1.25, dist: 155, width: 64, freq: 1.25, dir: 1 },
-      { angle: Math.PI * 1.75, dist: 235, width: 72, freq: 0.85, dir: -1 }
-    ];
+    const configs = lvl >= 2
+      ? [
+          { angle: 0, dist: 145, width: 54, freq: 1.55, dir: 1 },
+          { angle: Math.PI * 0.33, dist: 245, width: 56, freq: 1.4, dir: -1 },
+          { angle: Math.PI * 0.66, dist: 145, width: 54, freq: 1.7, dir: 1 },
+          { angle: Math.PI, dist: 245, width: 56, freq: 1.5, dir: -1 },
+          { angle: Math.PI * 1.33, dist: 145, width: 54, freq: 1.85, dir: 1 },
+          { angle: Math.PI * 1.66, dist: 245, width: 56, freq: 1.45, dir: -1 }
+        ]
+      : [
+          { angle: Math.PI * 0.25, dist: 155, width: 64, freq: 1.1, dir: 1 },
+          { angle: Math.PI * 0.75, dist: 235, width: 72, freq: 0.9, dir: -1 },
+          { angle: Math.PI * 1.25, dist: 155, width: 64, freq: 1.25, dir: 1 },
+          { angle: Math.PI * 1.75, dist: 235, width: 72, freq: 0.85, dir: -1 }
+        ];
     configs.forEach((cfg, idx) => {
       platforms.push({
         baseAngle: cfg.angle,
@@ -138,7 +147,7 @@
     });
     initBumpers();
   }
-  initPlatforms();
+  initPlatforms(1);
 
   function generateCaveEnvironment() {
     const palette = [
@@ -242,6 +251,7 @@
     tutorialBannerTimer = 0;
     challengeRebounds = 0;
     targetRingIdx = 1;
+    initPlatforms(1);
     currentRadius = RING_RADII[1];
     items = [];
     particles = [];
@@ -283,10 +293,12 @@
     level++;
     victoryStableTimer = 0;
     overTiltTimer = 0;
+    joltTimer = 4.5;
     items = [];
+    initPlatforms(level);
     victoryScreen.classList.add('hidden');
     state = 'PLAYING';
-    addPopup(CX, CY - 70, `LEVEL ${level}`, '#22d3ee');
+    addPopup(CX, CY - 70, `LEVEL ${level}: HARDER ARENA`, '#22d3ee');
   }
 
   function triggerGameOver() {
@@ -505,17 +517,17 @@
       victoryStableTimer = 0;
     }
 
-    // Occasional External Seismic Jolts (disturb platform balance)
+    // Occasional External Seismic Jolts (stronger & more frequent in Level 2+)
     if (level >= 2) {
       joltTimer -= dt;
       if (joltTimer <= 0) {
-        joltTimer = 6.5 + Math.random() * 4.0;
-        shakeTime = 0.25;
-        shakeMag = 7;
+        joltTimer = 4.5 + Math.random() * 3.0;
+        shakeTime = 0.32;
+        shakeMag = 9;
         sound.playDeflect();
-        addPopup(CX, CY - 110, 'SEISMIC JOLT! STABILIZE!', '#fbbf24');
+        addPopup(CX, CY - 110, 'STRONG SEISMIC JOLT!', '#fbbf24');
         platforms.forEach(p => {
-          p.tiltVel += (Math.random() > 0.5 ? 1 : -1) * (3.5 + Math.random() * 2.0);
+          p.tiltVel += (Math.random() > 0.5 ? 1 : -1) * (5.5 + Math.random() * 2.5);
         });
       }
 
