@@ -93,25 +93,40 @@
   const platforms = [];
   const bumpers = [];
 
-  function initBumpers() {
+  function initBumpers(lvl = 1) {
     bumpers.length = 0;
-    // Angled crystalline bumper walls flanking each platform
-    platforms.forEach((p, idx) => {
-      const offsets = [-0.26, 0.26];
+    // Complicated multi-layered angled bumper-wall arrangements
+    platforms.forEach((p) => {
+      const offsets = lvl >= 2 ? [-0.28, 0.28, 0] : [-0.26, 0.26];
       offsets.forEach((angOff, j) => {
         const a = p.baseAngle + angOff;
-        const r = p.dist + (j === 0 ? 32 : -28);
-        const tilt = (j === 0 ? 0.55 : -0.55);
+        const r = p.dist + (j === 0 ? 34 : (j === 1 ? -30 : 54));
+        const tilt = j === 0 ? 0.65 : (j === 1 ? -0.65 : 0.92);
         bumpers.push({
           x: CX + Math.cos(a) * r,
           y: CY + Math.sin(a) * r,
           angle: a + Math.PI / 2 + tilt,
-          length: 52,
+          length: lvl >= 2 ? 46 : 52,
           thickness: 8,
           flash: 0
         });
       });
     });
+
+    // Additional mid-arena ricochet chevrons for Level 2+
+    if (lvl >= 2) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        bumpers.push({
+          x: CX + Math.cos(a) * 195,
+          y: CY + Math.sin(a) * 195,
+          angle: a + (i % 2 === 0 ? 0.78 : -0.78),
+          length: 44,
+          thickness: 7,
+          flash: 0
+        });
+      }
+    }
   }
 
   function initPlatforms(lvl = 1) {
@@ -145,7 +160,7 @@
         phase: idx * 1.4
       });
     });
-    initBumpers();
+    initBumpers(lvl);
   }
   initPlatforms(1);
 
@@ -399,6 +414,7 @@
       radius: isHazard ? 13 : 11,
       rot: Math.random() * Math.PI * 2,
       bounced: false,
+      bounceCount: 0,
       color
     });
   }
@@ -675,6 +691,7 @@
           }
 
           it.bounced = true;
+          it.bounceCount++;
           b.flash = 1;
           sound.playShift();
           spawnParticles(it.x, it.y, '#e879f9', 6, 120);
@@ -703,7 +720,8 @@
       const hitOuter = dxC * dxC + dyC * dyC < (it.radius + 18) * (it.radius + 18);
       const hitInner = dxI * dxI + dyI * dyI < (it.radius + 16) * (it.radius + 16);
       if (hitOuter || hitInner) {
-        if (it.type === 'crystal' && (it.bounced || level === 1)) {
+        const minBounces = level >= 2 ? 2 : 0;
+        if (it.type === 'crystal' && (it.bounceCount >= minBounces || level === 1)) {
           if (level === 1 && tutorialStep === 0) {
             tutorialCatches++;
             if (tutorialCatches >= 3) {
@@ -800,6 +818,7 @@
           it.vx = vx - 2 * dot * nx;
           it.vy = vy - 2 * dot * ny;
           it.bounced = true;
+          it.bounceCount++;
           p.tiltVel += (lx / p.width) * 3.2;
           spawnParticles(it.x, it.y, '#94a3b8', 5, 90);
           break;
@@ -1108,7 +1127,7 @@
           msg = 'TUTORIAL COMPLETE! Starting Bumper-Wall Challenge...';
         }
       } else {
-        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Indirect Rebounds off Bumper Walls!`;
+        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Double-Rebound Crystals (2+ Bounces)!`;
       }
       ctx.fillText(msg, CX, 110);
       ctx.restore();
@@ -1413,7 +1432,7 @@
           msg = 'TUTORIAL COMPLETE! Starting Bumper-Wall Challenge...';
         }
       } else {
-        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Indirect Rebounds off Bumper Walls!`;
+        msg = `BUMPER-WALL CHALLENGE: Bank ${challengeRebounds}/3 Double-Rebound Crystals (2+ Bounces)!`;
       }
       ctx.fillText(msg, CX, 110);
       ctx.restore();
