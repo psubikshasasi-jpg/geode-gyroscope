@@ -6,6 +6,7 @@
   const hud = document.getElementById('hud');
   const titleScreen = document.getElementById('title-screen');
   const pauseScreen = document.getElementById('pause-screen');
+  const victoryScreen = document.getElementById('victory-screen');
   const gameoverScreen = document.getElementById('gameover-screen');
 
   const scoreEl = document.getElementById('score-val');
@@ -16,6 +17,9 @@
   const resonanceBar = document.getElementById('resonance-bar');
   const finalScoreEl = document.getElementById('final-score');
   const finalBestEl = document.getElementById('final-best');
+  const victoryScoreEl = document.getElementById('victory-score');
+  const victoryNextLvlEl = document.getElementById('victory-next-lvl');
+  const nextLevelBtn = document.getElementById('next-level-btn');
 
   const startBtn = document.getElementById('start-btn');
   const resumeBtn = document.getElementById('resume-btn');
@@ -61,6 +65,7 @@
   let joltTimer = 7.0;
   let overTiltTimer = 0;
   let stabilityRewardTimer = 0;
+  let victoryStableTimer = 0;
 
   // Level 1 Tutorial & Level 2 Bumper-Wall Challenge State
   let level = 1; // 1 = Tutorial, 2 = Bumper-Wall Challenge, 3+ = Endless Arcade
@@ -266,6 +271,24 @@
     }
   }
 
+  function triggerVictory() {
+    state = 'VICTORY';
+    sound.playPulse();
+    victoryScoreEl.textContent = score.toLocaleString();
+    victoryNextLvlEl.textContent = String(level + 1);
+    victoryScreen.classList.remove('hidden');
+  }
+
+  function startNextLevel() {
+    level++;
+    victoryStableTimer = 0;
+    overTiltTimer = 0;
+    items = [];
+    victoryScreen.classList.add('hidden');
+    state = 'PLAYING';
+    addPopup(CX, CY - 70, `LEVEL ${level}`, '#22d3ee');
+  }
+
   function triggerGameOver() {
     state = 'GAMEOVER';
     if (score > highScore) {
@@ -468,8 +491,18 @@
         addPopup(CX, CY + 75, `STABLE +${bonus}`, '#34d399');
         updateHUD();
       }
+      if (level >= 2 && platformBalance >= 85) {
+        victoryStableTimer += dt;
+        if (victoryStableTimer >= 3.0) {
+          triggerVictory();
+          return;
+        }
+      } else {
+        victoryStableTimer = 0;
+      }
     } else {
       stabilityRewardTimer = 0;
+      victoryStableTimer = 0;
     }
 
     // Occasional External Seismic Jolts (disturb platform balance)
@@ -1417,6 +1450,7 @@
   // Button Listeners
   startBtn.addEventListener('click', startGame);
   retryBtn.addEventListener('click', startGame);
+  nextLevelBtn.addEventListener('click', startNextLevel);
   resumeBtn.addEventListener('click', togglePause);
   restartPauseBtn.addEventListener('click', startGame);
   pauseBtn.addEventListener('click', togglePause);
