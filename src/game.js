@@ -547,6 +547,120 @@
     });
   }
 
+  function drawCentralGyroscope(timeSec) {
+    const isLowHp = coreHp <= 1;
+    const isPulseReady = resonance >= 100;
+    const primaryColor = isLowHp ? '#f43f5e' : (isPulseReady ? '#fbbf24' : '#22d3ee');
+    const secondaryColor = isLowHp ? '#fda4af' : '#a855f7';
+    const breathe = 1 + Math.sin(timeSec * 3.2) * 0.04;
+
+    ctx.save();
+    ctx.translate(CX, CY);
+
+    // Outer Gimbal Ring (tilted 3D-style ellipse)
+    ctx.save();
+    ctx.rotate(timeSec * 0.55);
+    ctx.scale(1, 0.42 + 0.18 * Math.sin(timeSec * 1.1));
+    ctx.beginPath();
+    ctx.arc(0, 0, CORE_RADIUS * 1.18, 0, Math.PI * 2);
+    ctx.strokeStyle = secondaryColor;
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = secondaryColor;
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+
+    // Gimbal pivot nodes
+    for (let p = 0; p < 2; p++) {
+      const px = p === 0 ? -CORE_RADIUS * 1.18 : CORE_RADIUS * 1.18;
+      ctx.beginPath();
+      ctx.arc(px, 0, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Inner Gimbal Ring (counter-rotating perpendicular tilt)
+    ctx.save();
+    ctx.rotate(-timeSec * 0.85 + Math.PI / 3);
+    ctx.scale(0.45 + 0.18 * Math.cos(timeSec * 1.4), 1);
+    ctx.beginPath();
+    ctx.arc(0, 0, CORE_RADIUS * 0.92, 0, Math.PI * 2);
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = primaryColor;
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+
+    for (let p = 0; p < 2; p++) {
+      const py = p === 0 ? -CORE_RADIUS * 0.92 : CORE_RADIUS * 0.92;
+      ctx.beginPath();
+      ctx.arc(0, py, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Central Multi-Faceted Crystal Core
+    ctx.save();
+    ctx.scale(breathe, breathe);
+    ctx.rotate(timeSec * 0.4);
+    const r = CORE_RADIUS * 0.62;
+
+    // Outer crystal silhouette
+    ctx.shadowColor = primaryColor;
+    ctx.shadowBlur = isPulseReady ? 28 : 18;
+
+    // Top-left bright facet
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.25);
+    ctx.lineTo(-r * 0.85, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fill();
+
+    // Top-right mid facet
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.25);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = primaryColor;
+    ctx.fill();
+
+    // Bottom-left mid facet
+    ctx.beginPath();
+    ctx.moveTo(0, r * 1.25);
+    ctx.lineTo(-r * 0.85, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = secondaryColor;
+    ctx.fill();
+
+    // Bottom-right deep facet
+    ctx.beginPath();
+    ctx.moveTo(0, r * 1.25);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fillStyle = isLowHp ? '#9f1239' : '#4c1d95';
+    ctx.fill();
+
+    // Crisp crystal edge outline
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.25);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.lineTo(0, r * 1.25);
+    ctx.lineTo(-r * 0.85, 0);
+    ctx.closePath();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.restore();
+    ctx.restore();
+  }
+
   function draw() {
     const timeSec = performance.now() * 0.001;
     ctx.save();
@@ -605,31 +719,8 @@
       ctx.stroke();
     });
 
-    // Geode Core
-    ctx.save();
-    ctx.translate(CX, CY);
-    ctx.rotate(-ringRotations[0] * 0.8);
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const x = Math.cos(a) * CORE_RADIUS;
-      const y = Math.sin(a) * CORE_RADIUS;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    const coreGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, CORE_RADIUS);
-    coreGrad.addColorStop(0, '#e0f2fe');
-    coreGrad.addColorStop(0.55, coreHp > 1 ? '#22d3ee' : '#f43f5e');
-    coreGrad.addColorStop(1, 'rgba(168, 85, 247, 0.35)');
-    ctx.fillStyle = coreGrad;
-    ctx.shadowColor = coreHp > 1 ? '#22d3ee' : '#f43f5e';
-    ctx.shadowBlur = 22;
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
+    // Central Gyroscope with two gimbal rings & faceted crystal core
+    drawCentralGyroscope(timeSec);
 
     // Player Deflector Shield Arc (opposite side of collector)
     const shieldAngle = angle + Math.PI;
