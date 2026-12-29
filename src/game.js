@@ -24,6 +24,14 @@
   const nextLevelBtn = document.getElementById('next-level-btn');
 
   const startBtn = document.getElementById('start-btn');
+  const mainMenuPanel = document.getElementById('main-menu-panel');
+  const levelSelectPanel = document.getElementById('level-select-panel');
+  const instructionsPanel = document.getElementById('instructions-panel');
+  const levelSelectBtn = document.getElementById('level-select-btn');
+  const instructionsBtn = document.getElementById('instructions-btn');
+  const levelBackBtn = document.getElementById('level-back-btn');
+  const instructionsBackBtn = document.getElementById('instructions-back-btn');
+  const levelPickBtns = document.querySelectorAll('.level-pick-btn');
   const resumeBtn = document.getElementById('resume-btn');
   const restartPauseBtn = document.getElementById('restart-pause-btn');
   const retryBtn = document.getElementById('retry-btn');
@@ -278,12 +286,16 @@
     updateHUD();
   }
 
-  function startGame() {
+  function startGame(startLevel = 1) {
     sound.init();
     resetGame();
+    level = startLevel;
+    initPlatforms(level);
+    updateHUD();
     state = 'PLAYING';
     titleScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
+    victoryScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
     hud.classList.remove('hidden');
   }
@@ -1550,11 +1562,36 @@
   });
 
   // Button Listeners
-  startBtn.addEventListener('click', startGame);
-  retryBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('click', () => startGame(1));
+  retryBtn.addEventListener('click', () => startGame(1));
   nextLevelBtn.addEventListener('click', startNextLevel);
   resumeBtn.addEventListener('click', togglePause);
-  restartPauseBtn.addEventListener('click', startGame);
+  restartPauseBtn.addEventListener('click', () => startGame(1));
+
+  levelSelectBtn.addEventListener('click', () => {
+    mainMenuPanel.classList.add('hidden');
+    levelSelectPanel.classList.remove('hidden');
+  });
+  levelBackBtn.addEventListener('click', () => {
+    levelSelectPanel.classList.add('hidden');
+    mainMenuPanel.classList.remove('hidden');
+  });
+  instructionsBtn.addEventListener('click', () => {
+    mainMenuPanel.classList.add('hidden');
+    instructionsPanel.classList.remove('hidden');
+  });
+  instructionsBackBtn.addEventListener('click', () => {
+    instructionsPanel.classList.add('hidden');
+    mainMenuPanel.classList.remove('hidden');
+  });
+  levelPickBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const picked = Number(btn.getAttribute('data-level')) || 1;
+      levelSelectPanel.classList.add('hidden');
+      mainMenuPanel.classList.remove('hidden');
+      startGame(picked);
+    });
+  });
   pauseBtn.addEventListener('click', togglePause);
   muteBtn.addEventListener('click', () => {
     const muted = sound.toggleMute();

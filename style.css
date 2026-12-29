@@ -359,6 +359,16 @@ kbd {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-actions .secondary-btn {
+  margin-top: 0;
+}
+
 .final-stats {
   display: flex;
   justify-content: space-around;
