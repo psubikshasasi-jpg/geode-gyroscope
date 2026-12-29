@@ -60,6 +60,7 @@
   let platformBalance = 100; // 0..100%
   let joltTimer = 7.0;
   let overTiltTimer = 0;
+  let stabilityRewardTimer = 0;
 
   // Level 1 Tutorial & Level 2 Bumper-Wall Challenge State
   let level = 1; // 1 = Tutorial, 2 = Bumper-Wall Challenge, 3+ = Endless Arcade
@@ -228,6 +229,7 @@
     platformBalance = 100;
     joltTimer = 7.0;
     overTiltTimer = 0;
+    stabilityRewardTimer = 0;
     level = 1;
     tutorialStep = 0;
     tutorialCatches = 0;
@@ -454,6 +456,21 @@
     platformBalance = Math.max(0, Math.min(100, Math.round((1 - avgTilt / 0.55) * 100)));
     balanceBar.style.width = `${platformBalance}%`;
     balanceBar.classList.toggle('unstable', platformBalance < 45);
+
+    // Reward players for keeping platforms stable (>= 80% balance)
+    if (platformBalance >= 80) {
+      stabilityRewardTimer += dt;
+      if (stabilityRewardTimer >= 1.5) {
+        stabilityRewardTimer = 0;
+        const bonus = 25 * combo;
+        score += bonus;
+        resonance = Math.min(100, resonance + 4);
+        addPopup(CX, CY + 75, `STABLE +${bonus}`, '#34d399');
+        updateHUD();
+      }
+    } else {
+      stabilityRewardTimer = 0;
+    }
 
     // Occasional External Seismic Jolts (disturb platform balance)
     if (level >= 2) {
@@ -1099,6 +1116,18 @@
       ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.restore();
+
+      // Per-platform mini balance meter
+      const platBal = Math.max(0, Math.min(1, 1 - Math.abs(p.tilt) / 0.55));
+      const meterW = 36;
+      const meterH = 4;
+      ctx.save();
+      ctx.translate(px, py + 18);
+      ctx.fillStyle = 'rgba(10, 9, 24, 0.75)';
+      ctx.fillRect(-meterW * 0.5, 0, meterW, meterH);
+      ctx.fillStyle = platBal >= 0.45 ? '#34d399' : '#f43f5e';
+      ctx.fillRect(-meterW * 0.5, 0, meterW * platBal, meterH);
       ctx.restore();
     });
   }
