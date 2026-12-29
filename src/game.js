@@ -375,15 +375,19 @@
   function spawnItem() {
     const a = Math.random() * Math.PI * 2;
     const dist = OUTER_WALL;
-    const isHazard = level === 1 ? false : Math.random() < Math.min(0.45, 0.25 + elapsed * 0.003);
+    const roll = Math.random();
+    const isResonanceShard = level >= 2 && roll < 0.16;
+    const isHazard = !isResonanceShard && (level === 1 ? false : roll < Math.min(0.55, 0.35 + elapsed * 0.003));
     const speed = (level === 1 ? 62 : 78 + Math.min(130, elapsed * 1.6)) + Math.random() * 25;
-    const spiral = (Math.random() - 0.5) * 0.45;
+    const spiral = isResonanceShard ? (Math.random() > 0.5 ? 1 : -1) * 1.15 : (Math.random() - 0.5) * 0.45;
 
     const crystalColors = ['#22d3ee', '#a855f7', '#34d399', '#fbbf24'];
-    const color = isHazard ? '#f43f5e' : crystalColors[Math.floor(Math.random() * crystalColors.length)];
+    const color = isResonanceShard
+      ? '#ff1e56'
+      : (isHazard ? '#f43f5e' : crystalColors[Math.floor(Math.random() * crystalColors.length)]);
 
     items.push({
-      type: isHazard ? 'hazard' : 'crystal',
+      type: isResonanceShard ? 'resonanceShard' : (isHazard ? 'hazard' : 'crystal'),
       x: CX + Math.cos(a) * dist,
       y: CY + Math.sin(a) * dist,
       vx: -Math.cos(a) * speed,
@@ -722,6 +726,22 @@
           addPopup(it.x, it.y, `+${pts}`, it.color);
           items.splice(i, 1);
           updateHUD();
+          continue;
+        } else if (it.type === 'resonanceShard') {
+          // Dangerous Resonance Crystal Shard: must be avoided! Damages Core on contact
+          coreHp -= 1;
+          combo = 1;
+          sound.playHit();
+          shakeTime = 0.3;
+          shakeMag = 10;
+          spawnParticles(it.x, it.y, '#ff1e56', 22, 240);
+          addPopup(it.x, it.y, 'RESONANCE HIT! -1 HP', '#ff1e56');
+          items.splice(i, 1);
+          updateHUD();
+          if (coreHp <= 0) {
+            triggerGameOver();
+            return;
+          }
           continue;
         } else {
           // Hazard hit collector -> minor knockback/combo break
@@ -1309,6 +1329,21 @@
         ctx.fill();
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else if (it.type === 'resonanceShard') {
+        // Dangerous moving Resonance Crystal Shard (jagged crimson-magenta)
+        ctx.beginPath();
+        ctx.moveTo(0, -it.radius * 1.45);
+        ctx.lineTo(it.radius * 0.7, -it.radius * 0.3);
+        ctx.lineTo(it.radius * 1.15, it.radius * 0.5);
+        ctx.lineTo(0, it.radius * 1.35);
+        ctx.lineTo(-it.radius * 1.15, it.radius * 0.5);
+        ctx.lineTo(-it.radius * 0.7, -it.radius * 0.3);
+        ctx.closePath();
+        ctx.fillStyle = '#ff1e56';
+        ctx.fill();
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 2;
         ctx.stroke();
       } else {
         // Spiky obsidian hazard
