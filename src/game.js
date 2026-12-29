@@ -75,6 +75,28 @@
   const caveSpores = [];
   const caveVeins = [];
   const platforms = [];
+  const bumpers = [];
+
+  function initBumpers() {
+    bumpers.length = 0;
+    // Angled crystalline bumper walls flanking each platform
+    platforms.forEach((p, idx) => {
+      const offsets = [-0.26, 0.26];
+      offsets.forEach((angOff, j) => {
+        const a = p.baseAngle + angOff;
+        const r = p.dist + (j === 0 ? 32 : -28);
+        const tilt = (j === 0 ? 0.55 : -0.55);
+        bumpers.push({
+          x: CX + Math.cos(a) * r,
+          y: CY + Math.sin(a) * r,
+          angle: a + Math.PI / 2 + tilt,
+          length: 52,
+          thickness: 8,
+          flash: 0
+        });
+      });
+    });
+  }
 
   function initPlatforms() {
     platforms.length = 0;
@@ -98,6 +120,7 @@
         phase: idx * 1.4
       });
     });
+    initBumpers();
   }
   initPlatforms();
 
@@ -307,12 +330,15 @@
       type: isHazard ? 'hazard' : 'crystal',
       x: CX + Math.cos(a) * dist,
       y: CY + Math.sin(a) * dist,
+      vx: -Math.cos(a) * speed,
+      vy: -Math.sin(a) * speed,
       angle: a,
       dist,
       speed,
       spiral,
       radius: isHazard ? 13 : 11,
       rot: Math.random() * Math.PI * 2,
+      bounced: false,
       color
     });
   }
@@ -428,20 +454,62 @@
     const colY = CY + Math.sin(angle) * currentRadius;
     const shieldAngle = angle + Math.PI; // Opposite side
 
+    // Decay bumper hit flashes
+    bumpers.forEach(b => {
+      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
+    });
+
     // Update items
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      it.dist -= it.speed * dt;
-      it.angle += it.spiral * dt;
+      if (!it.bounced) {
+        it.dist -= it.speed * dt;
+        it.angle += it.spiral * dt;
+        it.x = CX + Math.cos(it.angle) * it.dist;
+        it.y = CY + Math.sin(it.angle) * it.dist;
+      } else {
+        it.x += it.vx * dt;
+        it.y += it.vy * dt;
+        it.dist = Math.hypot(it.x - CX, it.y - CY);
+        it.angle = Math.atan2(it.y - CY, it.x - CX);
+      }
       it.rot += dt * 2.5;
-      it.x = CX + Math.cos(it.angle) * it.dist;
-      it.y = CY + Math.sin(it.angle) * it.dist;
 
-      // Check Collector collision
+      // Check Angled Bumper Wall collision (2D vector reflection)
+      for (let bi = 0; bi < bumpers.length; bi++) {
+        const b = bumpers[bi];
+        const dx = it.x - b.x;
+        const dy = it.y - b.y;
+        const cosA = Math.cos(-b.angle);
+        const sinA = Math.sin(-b.angle);
+        const lx = dx * cosA - dy * sinA;
+        const ly = dx * sinA + dy * cosA;
+        if (Math.abs(lx) < b.length * 0.5 + it.radius && Math.abs(ly) < b.thickness * 0.5 + it.radius) {
+          // Reflect velocity across bumper normal
+          const nx = -Math.sin(b.angle);
+          const ny = Math.cos(b.angle);
+          const vx = it.bounced ? it.vx : -Math.cos(it.angle) * it.speed;
+          const vy = it.bounced ? it.vy : -Math.sin(it.angle) * it.speed;
+          const dot = vx * nx + vy * ny;
+          it.vx = vx - 2 * dot * nx;
+          it.vy = vy - 2 * dot * ny;
+          // Push slightly outside bumper to prevent sticking
+          const sign = ly >= 0 ? 1 : -1;
+          it.x += nx * sign * 6;
+          it.y += ny * sign * 6;
+          it.bounced = true;
+          b.flash = 1;
+          sound.playShift();
+          spawnParticles(it.x, it.y, '#e879f9', 6, 120);
+          break;
+        }
+      }
+
+      // Check Collector collision (crystals only collectible after indirect rebound)
       const dxC = it.x - colX;
       const dyC = it.y - colY;
       if (dxC * dxC + dyC * dyC < (it.radius + 18) * (it.radius + 18)) {
-        if (it.type === 'crystal') {
+        if (it.type === 'crystal' && it.bounced) {
           combo = Math.min(10, combo + 1);
           comboTimer = 3.2;
           const pts = 100 * combo;
@@ -500,8 +568,14 @@
         const ly = dx * sinA + dy * cosA;
         if (Math.abs(lx) < p.width * 0.5 + it.radius && Math.abs(ly) < p.thickness * 0.5 + it.radius) {
           // Deflect item outward & impart realistic tilt impulse
-          it.spiral = (lx >= 0 ? 1 : -1) * 0.85;
-          it.dist += 18;
+          const nx = -Math.sin(worldAngle);
+          const ny = Math.cos(worldAngle);
+          const vx = it.bounced ? it.vx : -Math.cos(it.angle) * it.speed;
+          const vy = it.bounced ? it.vy : -Math.sin(it.angle) * it.speed;
+          const dot = vx * nx + vy * ny;
+          it.vx = vx - 2 * dot * nx;
+          it.vy = vy - 2 * dot * ny;
+          it.bounced = true;
           p.tiltVel += (lx / p.width) * 3.2;
           spawnParticles(it.x, it.y, '#94a3b8', 5, 90);
           break;
@@ -789,6 +863,29 @@
     ctx.restore();
   }
 
+  function drawBumpers() {
+    bumpers.forEach(b => {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      const glow = b.flash > 0 ? 18 : 8;
+      ctx.shadowColor = b.flash > 0 ? '#ffffff' : '#e879f9';
+      ctx.shadowBlur = glow;
+
+      ctx.fillStyle = b.flash > 0 ? '#fdf4ff' : '#701a75';
+      ctx.beginPath();
+      ctx.roundRect(-b.length * 0.5, -b.thickness * 0.5, b.length, b.thickness, 3);
+      ctx.fill();
+
+      ctx.strokeStyle = b.flash > 0 ? '#ffffff' : '#e879f9';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
   function drawPlatforms(timeSec) {
     platforms.forEach(p => {
       const px = CX + Math.cos(p.baseAngle) * p.dist;
@@ -894,7 +991,8 @@
       ctx.stroke();
     });
 
-    // Floating Tilting Platforms
+    // Angled Bumper Walls & Floating Tilting Platforms
+    drawBumpers();
     drawPlatforms(timeSec);
 
     // Central Gyroscope with two gimbal rings & faceted crystal core
