@@ -47,6 +47,8 @@
 
   // Player Gyroscope
   let angle = -Math.PI / 2;
+  let targetAngle = -Math.PI / 2;
+  let angularVelocity = 0;
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
   let ringRotations = [0, 0, 0];
@@ -147,6 +149,8 @@
     shakeTime = 0;
     elapsed = 0;
     angle = -Math.PI / 2;
+    targetAngle = -Math.PI / 2;
+    angularVelocity = 0;
     targetRingIdx = 1;
     currentRadius = RING_RADII[1];
     items = [];
@@ -291,15 +295,26 @@
       }
     }
 
-    // Rotate gyroscope rings
-    const spinSpeed = 3.4;
-    if (keys['ArrowLeft'] || keys['KeyA']) {
-      angle -= spinSpeed * dt;
+    // Rotate gyroscope rings smoothly (keyboard with velocity easing, mouse with shortest-angle damping)
+    const maxSpinSpeed = 4.2;
+    let keyDir = 0;
+    if (keys['ArrowLeft'] || keys['KeyA']) keyDir -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) keyDir += 1;
+
+    if (keyDir !== 0) {
       pointerActive = false;
-    }
-    if (keys['ArrowRight'] || keys['KeyD']) {
-      angle += spinSpeed * dt;
-      pointerActive = false;
+      const targetVel = keyDir * maxSpinSpeed;
+      angularVelocity += (targetVel - angularVelocity) * Math.min(1, dt * 18);
+      angle += angularVelocity * dt;
+      targetAngle = angle;
+    } else if (pointerActive) {
+      angularVelocity *= Math.max(0, 1 - dt * 16);
+      const diff = normalizeAngle(targetAngle - angle);
+      angle += diff * (1 - Math.exp(-24 * dt));
+    } else {
+      angularVelocity *= Math.max(0, 1 - dt * 14);
+      angle += angularVelocity * dt;
+      targetAngle = angle;
     }
 
     // Smoothly interpolate ring radius
@@ -865,9 +880,21 @@
     const rect = canvas.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * SIZE - CX;
     const y = ((e.clientY - rect.top) / rect.height) * SIZE - CY;
-    angle = Math.atan2(y, x);
+    targetAngle = Math.atan2(y, x);
     pointerActive = true;
   });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (state !== 'PLAYING') return;
+    e.preventDefault();
+    if (e.deltaY < 0 && targetRingIdx < 2) {
+      targetRingIdx++;
+      sound.playShift();
+    } else if (e.deltaY > 0 && targetRingIdx > 0) {
+      targetRingIdx--;
+      sound.playShift();
+    }
+  }, { passive: false });
 
   canvas.addEventListener('pointerdown', () => {
     if (state === 'PLAYING') {
