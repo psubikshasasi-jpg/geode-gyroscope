@@ -58,6 +58,72 @@
   let shockwaves = [];
   let spawnTimer = 0;
 
+  // Underground Geode Environment
+  const caveCrystals = [];
+  const caveSpores = [];
+  const caveVeins = [];
+
+  function generateCaveEnvironment() {
+    const palette = [
+      { base: '#a855f7', light: '#e9d5ff', dark: '#581c87' }, // Amethyst
+      { base: '#22d3ee', light: '#cffafe', dark: '#155e75' }, // Cyan Quartz
+      { base: '#f472b6', light: '#fce7f3', dark: '#831843' }, // Rose Quartz
+      { base: '#34d399', light: '#d1fae5', dark: '#065f46' }, // Emerald
+      { base: '#fbbf24', light: '#fef3c7', dark: '#78350f' }  // Citrine
+    ];
+
+    // Perimeter crystal clusters jutting inward from the cavern rim
+    const clusterCount = 26;
+    for (let i = 0; i < clusterCount; i++) {
+      const baseAngle = (i / clusterCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+      const colorSet = palette[i % palette.length];
+      const shardsInCluster = 2 + Math.floor(Math.random() * 3);
+      for (let s = 0; s < shardsInCluster; s++) {
+        const a = baseAngle + (s - shardsInCluster / 2) * 0.08;
+        const len = 26 + Math.random() * 38;
+        const width = 9 + Math.random() * 10;
+        const rimDist = OUTER_WALL + 14 + Math.random() * 14;
+        caveCrystals.push({
+          angle: a,
+          rimDist,
+          len,
+          width,
+          tilt: (Math.random() - 0.5) * 0.35,
+          phase: Math.random() * Math.PI * 2,
+          colorSet
+        });
+      }
+    }
+
+    // Floating bioluminescent cave spores
+    for (let i = 0; i < 45; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 60 + Math.random() * (OUTER_WALL - 40);
+      caveSpores.push({
+        x: CX + Math.cos(a) * r,
+        y: CY + Math.sin(a) * r,
+        vx: (Math.random() - 0.5) * 10,
+        vy: (Math.random() - 0.5) * 10,
+        size: 1.2 + Math.random() * 2.2,
+        phase: Math.random() * Math.PI * 2,
+        color: palette[Math.floor(Math.random() * palette.length)].light
+      });
+    }
+
+    // Subtle mineral veins in the deep cavern background
+    for (let i = 0; i < 10; i++) {
+      const startA = (i / 10) * Math.PI * 2;
+      caveVeins.push({
+        angle: startA,
+        innerR: 75 + Math.random() * 40,
+        outerR: OUTER_WALL + 20,
+        curve: (Math.random() - 0.5) * 0.4,
+        color: palette[i % palette.length].base
+      });
+    }
+  }
+  generateCaveEnvironment();
+
   // Input
   const keys = {};
   let pointerActive = false;
@@ -367,9 +433,126 @@
     }
   }
 
+  function drawCaveEnvironment(timeSec) {
+    // Deep underground cavern radial gradient
+    const bgGrad = ctx.createRadialGradient(CX, CY, 30, CX, CY, OUTER_WALL + 60);
+    bgGrad.addColorStop(0, '#17102e');
+    bgGrad.addColorStop(0.55, '#0c081c');
+    bgGrad.addColorStop(0.88, '#070512');
+    bgGrad.addColorStop(1, '#030208');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    // Subtle glowing mineral veins in the cavern floor
+    caveVeins.forEach(v => {
+      ctx.save();
+      ctx.beginPath();
+      const x1 = CX + Math.cos(v.angle) * v.innerR;
+      const y1 = CY + Math.sin(v.angle) * v.innerR;
+      const midA = v.angle + v.curve;
+      const midR = (v.innerR + v.outerR) * 0.5;
+      const cx = CX + Math.cos(midA) * midR;
+      const cy = CY + Math.sin(midA) * midR;
+      const x2 = CX + Math.cos(v.angle + v.curve * 0.5) * v.outerR;
+      const y2 = CY + Math.sin(v.angle + v.curve * 0.5) * v.outerR;
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(cx, cy, x2, y2);
+      ctx.strokeStyle = v.color;
+      ctx.globalAlpha = 0.08;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Floating bioluminescent cave spores
+    caveSpores.forEach(sp => {
+      sp.x += sp.vx * 0.016;
+      sp.y += sp.vy * 0.016;
+      const dx = sp.x - CX;
+      const dy = sp.y - CY;
+      if (dx * dx + dy * dy > OUTER_WALL * OUTER_WALL) {
+        sp.x = CX - dx * 0.9;
+        sp.y = CY - dy * 0.9;
+      }
+      const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(timeSec * 2.2 + sp.phase));
+      ctx.save();
+      ctx.globalAlpha = twinkle;
+      ctx.fillStyle = sp.color;
+      ctx.shadowColor = sp.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Rocky geode crust rim
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, OUTER_WALL + 28, 0, Math.PI * 2);
+    ctx.strokeStyle = '#1e1638';
+    ctx.lineWidth = 42;
+    ctx.stroke();
+    ctx.restore();
+
+    // Glowing quartz & crystal clusters around the cavern perimeter
+    caveCrystals.forEach(c => {
+      const pulse = 0.7 + 0.3 * Math.sin(timeSec * 1.8 + c.phase);
+      const baseX = CX + Math.cos(c.angle) * c.rimDist;
+      const baseY = CY + Math.sin(c.angle) * c.rimDist;
+      const inwardAngle = c.angle + Math.PI + c.tilt;
+
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.rotate(inwardAngle);
+
+      ctx.shadowColor = c.colorSet.base;
+      ctx.shadowBlur = 14 * pulse;
+
+      // Left facet
+      ctx.beginPath();
+      ctx.moveTo(0, -c.width * 0.5);
+      ctx.lineTo(c.len * 0.72, -c.width * 0.32);
+      ctx.lineTo(c.len, 0);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fillStyle = c.colorSet.light;
+      ctx.globalAlpha = 0.75 * pulse;
+      ctx.fill();
+
+      // Right facet
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(c.len, 0);
+      ctx.lineTo(c.len * 0.72, c.width * 0.32);
+      ctx.lineTo(0, c.width * 0.5);
+      ctx.closePath();
+      ctx.fillStyle = c.colorSet.base;
+      ctx.globalAlpha = 0.82 * pulse;
+      ctx.fill();
+
+      // Crisp crystal edge highlight
+      ctx.beginPath();
+      ctx.moveTo(0, -c.width * 0.5);
+      ctx.lineTo(c.len * 0.72, -c.width * 0.32);
+      ctx.lineTo(c.len, 0);
+      ctx.lineTo(c.len * 0.72, c.width * 0.32);
+      ctx.lineTo(0, c.width * 0.5);
+      ctx.strokeStyle = c.colorSet.light;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
   function draw() {
+    const timeSec = performance.now() * 0.001;
     ctx.save();
     ctx.clearRect(0, 0, SIZE, SIZE);
+
+    drawCaveEnvironment(timeSec);
 
     // Screen shake
     if (shakeTime > 0) {
