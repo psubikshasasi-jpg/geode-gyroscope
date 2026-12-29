@@ -316,6 +316,9 @@
   function triggerVictory() {
     state = 'VICTORY';
     sound.playPulse();
+    spawnParticles(CX, CY, '#22d3ee', 28, 260);
+    spawnParticles(CX, CY, '#a855f7', 24, 220);
+    spawnParticles(CX, CY, '#34d399', 20, 180);
     victoryScoreEl.textContent = score.toLocaleString();
     victoryNextLvlEl.textContent = String(level + 1);
     victoryScreen.classList.remove('hidden');
@@ -1200,8 +1203,9 @@
 
   function drawPlatforms(timeSec) {
     platforms.forEach(p => {
+      const bob = Math.sin(timeSec * 2.4 + p.phase) * 2.5;
       const px = CX + Math.cos(p.baseAngle) * p.dist;
-      const py = CY + Math.sin(p.baseAngle) * p.dist;
+      const py = CY + Math.sin(p.baseAngle) * p.dist + bob;
       const worldAngle = p.baseAngle + Math.PI / 2 + p.tilt;
       const hw = p.width * 0.5;
       const ht = p.thickness * 0.5;
@@ -1212,7 +1216,7 @@
 
       // Subtle levitation glow underneath
       ctx.shadowColor = '#a855f7';
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 12 + 4 * Math.sin(timeSec * 3 + p.phase);
 
       // 3D-style underside / depth edge
       ctx.fillStyle = '#1e1b4b';
@@ -1425,11 +1429,13 @@
       ctx.restore();
     });
 
-    // Particles
+    // Glowing Crystal Particles
     particles.forEach(p => {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
