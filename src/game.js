@@ -12,6 +12,7 @@
   const comboEl = document.getElementById('combo-val');
   const bestEl = document.getElementById('best-val');
   const heartsEl = document.getElementById('core-hearts').children;
+  const balanceBar = document.getElementById('balance-bar');
   const resonanceBar = document.getElementById('resonance-bar');
   const finalScoreEl = document.getElementById('final-score');
   const finalBestEl = document.getElementById('final-best');
@@ -56,6 +57,7 @@
 
   let precessionAngle = 0;
   let precessionTilt = 0;
+  let platformBalance = 100; // 0..100%
 
   let targetRingIdx = 1;
   let currentRadius = RING_RADII[1];
@@ -239,6 +241,8 @@
     for (let i = 0; i < 3; i++) {
       heartsEl[i].classList.toggle('active', i < coreHp);
     }
+    balanceBar.style.width = `${Math.max(0, Math.min(100, platformBalance))}%`;
+    balanceBar.classList.toggle('unstable', platformBalance < 45);
     resonanceBar.style.width = `${Math.min(100, resonance)}%`;
     resonanceBar.classList.toggle('ready', resonance >= 100);
   }
@@ -386,15 +390,25 @@
     const targetPrecessionTilt = Math.max(-0.45, Math.min(0.45, netSpin * 0.12));
     precessionTilt += (targetPrecessionTilt - precessionTilt) * Math.min(1, dt * 6);
 
-    // Update tilting platforms: rotation & precession affect platform balance
+    // Update tilting platforms: rotation & precession affect platform balance,
+    // while counter-rotating with gyroscope controls actively stabilizes them
+    let totalAbsTilt = 0;
+    const stabilizeFactor = Math.min(1, (Math.abs(angularVelocity) + Math.abs(innerVelocity)) * 0.12);
     platforms.forEach(p => {
       const gyroTorque = Math.sin(precessionAngle - p.baseAngle) * (Math.abs(netSpin) * 0.14 + 0.18);
-      p.targetTilt = Math.sin(elapsed * p.freq + p.phase) * 0.32 * p.dir + gyroTorque + precessionTilt * 0.45 * p.dir;
+      const rawTarget = Math.sin(elapsed * p.freq + p.phase) * 0.32 * p.dir + gyroTorque + precessionTilt * 0.45 * p.dir;
+      // Counter-acting stabilization when player actively controls gyroscope
+      p.targetTilt = rawTarget * (1 - stabilizeFactor * 0.55);
       const springForce = (p.targetTilt - p.tilt) * 18;
-      const damping = -p.tiltVel * 4.5;
+      const damping = -p.tiltVel * (4.5 + stabilizeFactor * 4.0);
       p.tiltVel += (springForce + damping) * dt;
       p.tilt += p.tiltVel * dt;
+      totalAbsTilt += Math.abs(p.tilt);
     });
+    const avgTilt = totalAbsTilt / platforms.length;
+    platformBalance = Math.max(0, Math.min(100, Math.round((1 - avgTilt / 0.55) * 100)));
+    balanceBar.style.width = `${platformBalance}%`;
+    balanceBar.classList.toggle('unstable', platformBalance < 45);
 
     // Decorative ring rotations
     ringRotations[0] += dt * 0.35;
